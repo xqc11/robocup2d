@@ -212,7 +212,7 @@ IntentionNormalDribble::execute( PlayerAgent * agent )
 
         ShortDribbleGenerator::instance().setQueuedAction( wm, current_action );
 
-        ActionChainHolder::instance().update( wm );
+/*         ActionChainHolder::instance().update( wm );
         const ActionChainGraph & search_result = ActionChainHolder::i().graph();
         const CooperativeAction & first_action = search_result.getFirstAction();
 
@@ -223,7 +223,7 @@ IntentionNormalDribble::execute( PlayerAgent * agent )
             dlog.addText( Logger::DRIBBLE,
                           __FILE__": (intention:execute) cancel. select other action." );
             return false;
-        }
+        } */
     }
 
     //

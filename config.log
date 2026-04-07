@@ -28,7 +28,7 @@ uname -v = #107-Ubuntu SMP PREEMPT_DYNAMIC Fri Mar 13 19:51:50 UTC 2026
 /bin/universe          = unknown
 
 PATH: /home/xqc/local/bin/
-PATH: /home/xqc/local/bin/
+PATH: /home/xqc/anaconda3/bin/
 PATH: /home/xqc/anaconda3/condabin/
 PATH: /usr/local/sbin/
 PATH: /usr/local/bin/
@@ -504,12 +504,16 @@ config.status:888: creating src/start.sh
 config.status:888: creating src/keepaway.sh
 config.status:888: creating src/train.sh
 config.status:888: creating config.h
+config.status:1069: config.h is unchanged
 config.status:1117: executing depfiles commands
 config.status:1194: cd src/player       && sed -e '/# am--include-marker/d' Makefile         | make -f - am--depfiles
+make: Nothing to be done for 'am--depfiles'.
 config.status:1199: $? = 0
 config.status:1194: cd src/coach       && sed -e '/# am--include-marker/d' Makefile         | make -f - am--depfiles
+make: Nothing to be done for 'am--depfiles'.
 config.status:1199: $? = 0
 config.status:1194: cd src/trainer       && sed -e '/# am--include-marker/d' Makefile         | make -f - am--depfiles
+make: Nothing to be done for 'am--depfiles'.
 config.status:1199: $? = 0
 
 ## ---------------- ##
@@ -593,7 +597,7 @@ ax_cv_cxx_compile_cxx17__std_cpp17=yes
 ## Output variables. ##
 ## ----------------- ##
 
-ACLOCAL='${SHELL} '\''/home/xqc/helios-base/config/missing'\'' aclocal-1.16'
+ACLOCAL='${SHELL} '\''/home/xqc/robocup2d/helios-base/config/missing'\'' aclocal-1.16'
 AMDEPBACKSLASH='\'
 AMDEP_FALSE='#'
 AMDEP_TRUE=''
@@ -602,9 +606,9 @@ AM_BACKSLASH='\'
 AM_DEFAULT_V='$(AM_DEFAULT_VERBOSITY)'
 AM_DEFAULT_VERBOSITY='1'
 AM_V='$(V)'
-AUTOCONF='${SHELL} '\''/home/xqc/helios-base/config/missing'\'' autoconf'
-AUTOHEADER='${SHELL} '\''/home/xqc/helios-base/config/missing'\'' autoheader'
-AUTOMAKE='${SHELL} '\''/home/xqc/helios-base/config/missing'\'' automake-1.16'
+AUTOCONF='${SHELL} '\''/home/xqc/robocup2d/helios-base/config/missing'\'' autoconf'
+AUTOHEADER='${SHELL} '\''/home/xqc/robocup2d/helios-base/config/missing'\'' autoheader'
+AUTOMAKE='${SHELL} '\''/home/xqc/robocup2d/helios-base/config/missing'\'' automake-1.16'
 AWK='mawk'
 BOOST_CPPFLAGS='-I/usr/include'
 BOOST_LDFLAGS='-L/usr/lib/x86_64-linux-gnu'
@@ -639,7 +643,7 @@ LIBRCSC_LIBDIR='/home/xqc/local/lib'
 LIBS='-lrcsc -lz -lm -lboost_system '
 LN_S='ln -s'
 LTLIBOBJS=''
-MAKEINFO='${SHELL} '\''/home/xqc/helios-base/config/missing'\'' makeinfo'
+MAKEINFO='${SHELL} '\''/home/xqc/robocup2d/helios-base/config/missing'\'' makeinfo'
 MKDIR_P='/usr/bin/mkdir -p'
 OBJEXT='o'
 PACKAGE='helios-base'
@@ -689,7 +693,7 @@ host_vendor='pc'
 htmldir='${docdir}'
 includedir='${prefix}/include'
 infodir='${datarootdir}/info'
-install_sh='${SHELL} /home/xqc/helios-base/config/install-sh'
+install_sh='${SHELL} /home/xqc/robocup2d/helios-base/config/install-sh'
 libdir='${exec_prefix}/lib'
 libexecdir='${exec_prefix}/libexec'
 localedir='${datarootdir}/locale'

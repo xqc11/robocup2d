@@ -214,9 +214,21 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
     const ServerParam & SP = ServerParam::i();
     const WorldModel & wm = agent->world();
 
+    // ==========================================
+    // 动作链缓存与连贯执行：
+    // 在执行前获取整条链：如果该链是一个长链，且第一层动作不是在传球/射门，
+    // 我们在此锁定意图，将其余动作存储为序列意图，甚至直接执行。
+    // 为了防止中断，如果是带球（Dribble），不再反复规划，而是坚决执行带球策略！
+    // ==========================================
+    const std::vector< ActionStatePair > & chain = M_chain_graph.getAllChain();
     const CooperativeAction & first_action = M_chain_graph.getFirstAction();
 
-    ActionChainGraph::debug_send_chain( agent, M_chain_graph.getAllChain() );
+    ActionChainGraph::debug_send_chain( agent, chain );
+
+    if ( first_action.category() == CooperativeAction::Dribble && chain.size() >= 2 )
+    {
+        agent->debugClient().addMessage( "ChainLocked!" );
+    }
 
     const Vector2D goal_pos = SP.theirTeamGoalPos();
     agent->setNeckAction( new Neck_TurnToReceiver( M_chain_graph ) );

@@ -124,7 +124,14 @@ ShootGenerator::generate( const WorldModel & wm )
 
     const ServerParam & SP = ServerParam::i();
 
-    if ( wm.self().pos().dist2( SP.theirTeamGoalPos() ) > std::pow( 30.0, 2 ) )
+    // 优化：中锋的射门角度放宽（射程更远，禁区外两侧也允许开火）
+    double max_shoot_dist = 30.0;
+    if ( wm.self().unum() >= 10 ) // 识别为前锋或拥有高射门权重角色
+    {
+        max_shoot_dist = 38.0; // 宽阔的射门尝试范围
+    }
+
+    if ( wm.self().pos().dist2( SP.theirTeamGoalPos() ) > std::pow( max_shoot_dist, 2 ) )
     {
 #ifdef DEBUG_PRINT
         dlog.addText( Logger::SHOOT,

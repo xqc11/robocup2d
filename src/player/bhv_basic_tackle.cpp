@@ -111,11 +111,13 @@ Bhv_BasicTackle::execute( PlayerAgent * agent )
 
     if ( wm.kickableOpponent()
          || ball_will_be_in_our_goal
-         || ( opp_min < self_min - 3
-              && opp_min < mate_min - 3 )
-         || ( self_min >= 5
-              && wm.ball().pos().dist2( SP.theirTeamGoalPos() ) < std::pow( 10.0, 2 )
-              && ( ( SP.theirTeamGoalPos() - wm.self().pos() ).th() - wm.self().body() ).abs() < 45.0 )
+         // 优化：降低铲球启动门槛。原先是对方比我快3步才允许铲球，现在改为对方比我快2步即允许铲球，提高后场防守或者抢回球权的侵略性。
+         || ( opp_min < self_min - 2
+              && opp_min < mate_min - 2 )
+         // 优化：在敌方半场前场高位逼抢的铲球条件放宽。稍微增加铲球许可距离。
+         || ( self_min >= 4 // 原为 5
+              && wm.ball().pos().dist2( SP.theirTeamGoalPos() ) < std::pow( 15.0, 2 ) // 大禁区外一点点就开始尝试拦截 (原值为10.0的平方)
+              && ( ( SP.theirTeamGoalPos() - wm.self().pos() ).th() - wm.self().body() ).abs() < 60.0 ) // 原为 45.0
          )
     {
         // try tackle

@@ -209,5 +209,34 @@ evaluate_state( const PredictState & state )
         }
     }
 
+    // 优化：边路靠近底线时，倒三角回传中路（点球点或弧顶附近）予以极高奖励分数
+    if ( holder->pos().x > SP.pitchHalfLength() - 12.0 // 在禁区甚至底线深度
+         && std::fabs(holder->pos().y) < 15.0          // 中路附近（接应球员）
+         // 这里判断此时是从边路发起的球状态（通过上一时间之前的状态不易获得，但这已经是传球的落点了） 
+         // 如果持球人（此时可能是接应点）位于门前绝佳位置：
+         && holder->pos().x < SP.pitchHalfLength() - 3.0 // 别太靠死球门线
+         )
+    {
+        // 极大地增加持球点在中路危险区域的评分，使得边卫传球系统会自动搜寻这种落点目标
+        point += 2.0e+4; // 高于一般的往前带球跑，促成倒三角选择
+    }
+
+    // 优化：赋予9号与10号（边锋）下底极高的激励，并鼓励底线附近回传或传中
+    if ( holder_unum == 9 || holder_unum == 10 )
+    {
+        // 距离底线较近（x接近球门线，且y为边路）
+        if ( holder->pos().x > SP.pitchHalfLength() - 18.0 && std::fabs( holder->pos().y ) > 18.0 )
+        {
+            // 靠近底线时，优先考虑倒三角回传或传中给11号
+            point += 2.5e+4; // 极高激励，促使AI优先选择底线附近的回传/传中
+        }
+        // 其次鼓励边锋下底冲刺但不死角
+        else if ( holder->pos().x > 25.0 && std::fabs( holder->pos().y ) > 20.0 )
+        {
+            point += (holder->pos().x * 30.0);
+            point += (std::fabs(holder->pos().y) * 10.0);
+        }
+    }
+
     return point;
 }
