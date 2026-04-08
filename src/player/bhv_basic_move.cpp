@@ -84,6 +84,7 @@ Bhv_BasicMove::execute( PlayerAgent * agent )
          )
     {
         dlog.addText( Logger::TEAM,
+
                       __FILE__": intercept" );
         Body_Intercept().execute( agent );
         agent->setNeckAction( new Neck_OffensiveInterceptNeck() );
@@ -93,55 +94,237 @@ Bhv_BasicMove::execute( PlayerAgent * agent )
 
     Vector2D target_point = Strategy::i().getPosition( wm.self().unum() );
 
-    // 优化：中锋必须更积极地前插！
-    // 将11号设定为主力中锋，当我们在前场持球或球往前走时：
-    if ( wm.self().unum() == 11 && wm.ball().pos().x > -10.0 )
+    // 优化：前场二人（10/11号）更智能地前插
+    // 仅在我方有控球优势或球明显前推时主动压上，避免无效越位冲刺
+    if ( wm.self().unum() >= 10 )
     {
-        double offside_x = wm.offsideLineX();
-        // 如果目前的目标点还在防守方越位线之后很远，或者正在回撤，强令强行前插
-        // 逼近对方后位线（保持退后 1.2 米以免越位）
-        if ( target_point.x < offside_x - 1.2 )
+        const Vector2D bpos = wm.ball().pos();
+        const bool attack_momentum
+            = ( bpos.x > -10.0
+                && ( wm.kickableTeammate()
+                     || mate_min <= opp_min + 1 ) );
+
+        if ( attack_momentum )
         {
-            target_point.x = offside_x - 1.2;
-            
-            // 为了撕扯防线并接应倒三角回传，当 9 号或 10 号边锋下底时要主动向禁区中央跑动
-            if ( wm.ball().pos().x > 36.0 && std::fabs( wm.ball().pos().y ) > 18.0 )
+            const double offside_x = wm.offsideLineX();
+            // 球越靠前，越位缓冲越保守，降低“贴线越位”风险
+            const double offside_buffer = ( bpos.x > 30.0 ? 2.0 : 1.4 );
+            const double front_x = offside_x - offside_buffer;
+
+            // 只向前提速，不强制后撤
+            if ( target_point.x < front_x )
             {
-                // 当队友在边路下底时，中锋不要冲得太深防止越位，停在罚球点附近(x:42-45左右)，准备迎击倒三角回传
-                target_point.x = 42.5; 
-                target_point.y = 0.0;  // 跑向中路禁区心脏地带
+                target_point.x = front_x;
+            }
+
+            // 队友边路下底：形成“双点接应”
+            // 11号偏中路抢点（罚球点附近）；10号偏弱侧后点包抄
+            if ( bpos.x > 36.0 && std::fabs( bpos.y ) > 15.0 )
+            {
+                const double support_x = std::min( front_x, 43.5 );
+                target_point.x = std::max( target_point.x, support_x );
+
+                if ( wm.self().unum() == 11 )
+                {
+                    // 中路倒三角主接应点
+                    target_point.y = target_point.y * 0.35 + 0.0 * 0.65;
+                }
+                else
+                {
+                    // 10号走弱侧半空间，拉开第二落点
+                    const double weak_side_y = ( bpos.y >= 0.0 ? -7.0 : 7.0 );
+                    target_point.y = target_point.y * 0.35 + weak_side_y * 0.65;
+                }
             }
         }
     }
 
-    // 优化：赋予9号与10号边锋下底冲刺跑位的激励
-    if ( ( wm.self().unum() == 9 || wm.self().unum() == 10 ) && wm.ball().pos().x > 0.0 )
+    // 记录阵型基准点，用于防守时保持整体结构
+    const Vector2D formation_anchor = target_point;
+
+    // 优化：无球跑位策略（进攻/防守自适应）
+    // 目标：
+    // 1) 防止球员在底线附近“卡住”
+    // 2) 进攻时更积极前插并拉开纵深
+    // 3) 防守时可盯人干扰，避免盲目回撤扎堆
+    const bool our_possession_like
+        = ( wm.kickableTeammate()
+            || ( self_min <= mate_min + 1 && self_min <= opp_min + 1 ) );
+    const bool opp_possession_like
+        = ( wm.kickableOpponent()
+            || opp_min + 1 < std::min( self_min, mate_min ) );
+
+    // 进攻倾向：向前跑空位，但控制在越位线内
+    if ( our_possession_like && ! opp_possession_like )
     {
-        // 己方持球时，边锋顺着边路疯狂前插下底
-        if ( ! wm.kickableOpponent() )
+        const bool flank_attack
+            = ( std::fabs( wm.ball().pos().y ) > 17.0
+                && std::fabs( formation_anchor.y ) > 7.0
+                && wm.ball().pos().x > 20.0 );
+
+        // 边路推进时允许更贴越位线一点点，增强下底深度
+        const double offside_margin = ( flank_attack ? 1.2 : 1.5 );
+        const double offside_safe_x = wm.offsideLineX() - offside_margin;
+        const double forward_bonus = ( flank_attack ? 1.2 : 0.0 );
+        const double desired_x = std::max( target_point.x,
+                                           wm.ball().pos().x + 6.0 + forward_bonus );
+        target_point.x = std::min( desired_x, offside_safe_x );
+
+        // 支援禁区：当队友在边路下底且球接近对方底线时，中场（6-8号）前插进入禁区支援
+        // 条件：球位于对方半场接近底线（x > 36）且靠近边线（|y| > 15）
+        if ( wm.self().unum() >= 6 && wm.self().unum() <= 8 )
         {
-            target_point.x = std::max(target_point.x, wm.offsideLineX() - 1.5);
-            // 9号左路，10号右路，向两侧拉开
-            target_point.y = (wm.self().unum() == 9) ? -30.0 : 30.0;
+            const Vector2D bpos = wm.ball().pos();
+            if ( bpos.x > 36.0 && std::fabs( bpos.y ) > 15.0 )
+            {
+                // 支援目标点尽量进入禁区附近，但不越位
+                const double support_x = std::min( offside_safe_x, 43.2 );
+                target_point.x = support_x;
+
+                // y 朝向罚球区内侧（靠近中路），并略向球所在边线方向靠拢以便接应
+                const double side_y = ( bpos.y >= 0.0 ? 6.5 : -6.5 );
+                // 与当前走廊偏移做平滑融合，避免突变
+                target_point.y = target_point.y * 0.4 + side_y * 0.6;
+            }
+        }
+
+        // 按球衣号轻微分配跑位走廊，减少多人重叠
+        const int lane_group = ( wm.self().unum() % 3 );
+        double lane_shift = 0.0;
+        if ( lane_group == 0 ) lane_shift = -4.0;
+        else if ( lane_group == 1 ) lane_shift = 0.0;
+        else lane_shift = 4.0;
+        target_point.y += lane_shift;
+    }
+
+    // 防守倾向：优先盯住球附近最近对手（延迟其转身/出球）
+    if ( opp_possession_like )
+    {
+        double near_opp_dist = 1000.0;
+        const PlayerObject * near_opp = wm.getOpponentNearestTo( wm.ball().pos(), 10, &near_opp_dist );
+
+        // 仅由少数“压迫者”去扑球，其他人保持阵型，不再全员追球
+        const bool should_press
+            = ( self_min <= mate_min + 1
+                && self_min <= opp_min + 1
+                && wm.ball().distFromSelf() < 18.0 );
+
+        if ( should_press
+             && near_opp
+             && near_opp->distFromBall() < 10.0
+             && wm.self().pos().x < 20.0 )
+        {
+            // 从“我方球门一侧”贴身盯人，避免被轻松转身推进
+            target_point = near_opp->pos();
+            target_point.x -= 1.5;
+            target_point.y += ( near_opp->pos().y >= 0.0 ? -1.0 : 1.0 );
+        }
+        else
+        {
+            // 区域防守：其余球员围绕阵型基准点防守，随球做有限幅度联动
+            // x 方向：允许小幅跟随球回撤，但限制过度前压/后缩
+            const double zonal_x = std::min( formation_anchor.x,
+                                             wm.ball().pos().x - 8.0 );
+            target_point.x = std::max( zonal_x, formation_anchor.x - 4.0 );
+
+            // y 方向：只做部分随球，不直接冲向球点，保证横向层次
+            const double blended_y = formation_anchor.y * 0.7 + wm.ball().pos().y * 0.3;
+            target_point.y = bound( formation_anchor.y - 6.0,
+                                    blended_y,
+                                    formation_anchor.y + 6.0 );
+
+            // 后卫线额外限制：维持在本方半场防线附近，避免被吸到球附近挤作一团
+            if ( wm.self().unum() >= 2 && wm.self().unum() <= 5 )
+            {
+                target_point.x = std::min( target_point.x, -8.0 );
+            }
         }
     }
-    bool we_have_ball = (mate_min <= opp_min) || wm.kickableTeammate();
-    
-    if ( we_have_ball ) {
-        // 进攻回合微调：增加侵略性和宽度
-        if ( wm.self().unum() == 11 ) { 
-            target_point.x += 4.5; // 中锋前插压迫防线
-        } else if ( wm.self().unum() == 9 || wm.self().unum() == 10 ) {
-            target_point.x += 3.0; // 边锋前压 
-            target_point.y += ( target_point.y > 0.0 ) ? 2.5 : -2.5; // 边锋拉开宽度
-        } else if ( wm.self().unum() == 8 && wm.ball().pos().x > 15.0 ) {
-            target_point.x = 35.0; // 壶顶位置
-            target_point.y = 0.0;
-        } else if ( wm.self().unum() > 5 && wm.self().unum() < 9 ) {
-            target_point.x += 2.0; // 中场前压支援
-        }
-    } else {
 
+   
+    // 优化：后卫防止“挤作一团”
+    // 当 2~5 号（后卫线）与最近后卫距离过近时，自动横向拉开，保持出球通道。
+    if ( wm.self().unum() >= 2 && wm.self().unum() <= 5 )
+    {
+        const AbstractPlayerObject * nearest_defender = nullptr;
+        double nearest_dist = 1000.0;
+
+        for ( PlayerObject::Cont::const_iterator it = wm.teammatesFromSelf().begin();
+              it != wm.teammatesFromSelf().end();
+              ++it )
+        {
+            if ( ! (*it) )
+            {
+                continue;
+            }
+
+            const int unum = (*it)->unum();
+            if ( unum < 2 || unum > 5 || unum == wm.self().unum() )
+            {
+                continue;
+            }
+
+            const double dist = (*it)->distFromSelf();
+            if ( dist < nearest_dist )
+            {
+                nearest_dist = dist;
+                nearest_defender = *it;
+            }
+        }
+
+        if ( nearest_defender && nearest_dist < 6.0 )
+        {
+            const double spread_sign = ( wm.self().pos().y >= nearest_defender->pos().y
+                                         ? 1.0
+                                         : -1.0 );
+            const double spread_amount = ( 6.0 - nearest_dist ) * 1.2;
+
+            target_point.y += spread_sign * spread_amount;
+            target_point.y = bound( -ServerParam::i().pitchHalfWidth() + 3.0,
+                                    target_point.y,
+                                    +ServerParam::i().pitchHalfWidth() - 3.0 );
+
+            // x 方向也做轻微错位，避免同一竖线重叠
+            if ( std::fabs( wm.self().pos().x - nearest_defender->pos().x ) < 2.0 )
+            {
+                target_point.x -= 0.8;
+            }
+        }
+    }
+
+    // 开场阶段固定左右后卫侧位，避免 2/5 号互换边路
+    if ( wm.self().unum() == 2 || wm.self().unum() == 5 )
+    {
+        const bool opening_phase
+            = ( wm.gameMode().type() == GameMode::BeforeKickOff
+                || wm.gameMode().type() == GameMode::KickOff_
+                || ( wm.gameMode().type() == GameMode::PlayOn
+                     && wm.time().cycle() < 300 ) );
+
+        if ( opening_phase )
+        {
+            double anchor_y = formation_anchor.y;
+            if ( std::fabs( anchor_y ) < 0.5 )
+            {
+                // 阵型锚点不明显时，按球衣号给默认侧位
+                anchor_y = ( wm.self().unum() == 2 ? -8.0 : 8.0 );
+            }
+
+            const double side_sign = ( anchor_y >= 0.0 ? 1.0 : -1.0 );
+            const double center_guard = 1.5;
+
+            if ( side_sign > 0.0 && target_point.y < center_guard )
+            {
+                target_point.y = center_guard;
+            }
+            else if ( side_sign < 0.0 && target_point.y > -center_guard )
+            {
+                target_point.y = -center_guard;
+            }
+
+            // 进一步向各自边路锚点回拉，减少交叉换位
+            target_point.y = target_point.y * 0.6 + anchor_y * 0.4;
+        }
     }
 
     const double dash_power = Strategy::get_normal_dash_power( wm );

@@ -40,12 +40,36 @@ class WorldModel;
 #include "field_evaluator.h"
 #include "action_generator.h"
 
+#include <rcsc/game_time.h>
+#include <rcsc/geom/vector_2d.h>
+
+#include <vector>
+
+class ActionStatePair;
+class CooperativeAction;
+
 class ActionChainHolder {
 
 private:
     ActionChainGraph::Ptr M_graph;
     FieldEvaluator::ConstPtr M_evaluator;
     ActionGenerator::ConstPtr M_generator;
+
+  // 全局续执行状态（跨周期链式执行）
+  bool M_has_prev_action_exec;
+  rcsc::GameTime M_last_action_exec_time;
+  std::size_t M_next_action_index;
+  int M_prev_action_category;
+  int M_prev_action_player_unum;
+  int M_prev_action_target_player_unum;
+  rcsc::Vector2D M_prev_action_target_point;
+
+  // pass/receive 链令牌状态
+  bool M_has_pass_chain_token;
+  unsigned long M_pass_chain_token;
+  int M_pass_chain_receiver_unum;
+  rcsc::Vector2D M_pass_chain_receive_point;
+  rcsc::GameTime M_pass_chain_time;
 
 private:
     /*!
@@ -80,6 +104,28 @@ public:
     ActionGenerator::ConstPtr actionGenerator() const;
 
     void update( const rcsc::WorldModel & wm );
+
+  // 链续执行管理
+  void resetChainExecutionState();
+  std::size_t selectActionIndex( const rcsc::WorldModel & wm,
+                   const std::vector< ActionStatePair > & chain );
+  void recordExecutedAction( const rcsc::WorldModel & wm,
+                 const CooperativeAction & action,
+                 const std::size_t action_index,
+                 const std::size_t chain_size );
+
+  // pass/receive 链令牌管理
+  static unsigned long makePassChainToken( const int receiver_unum,
+                       const rcsc::Vector2D & receive_point,
+                       const int cycle );
+  void publishPassChainToken( const rcsc::WorldModel & wm,
+                const int receiver_unum,
+                const rcsc::Vector2D & receive_point );
+  bool bindReceivedPassChainToken( const rcsc::WorldModel & wm,
+                   const int receiver_unum,
+                   const rcsc::Vector2D & receive_point );
+  bool hasPassChainToken() const;
+  unsigned long passChainToken() const;
 
     const ActionChainGraph & graph() const;
 };

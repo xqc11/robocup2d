@@ -733,6 +733,14 @@ SamplePlayer::doHeardPassReceive()
     Vector2D intercept_pos = wm.ball().inertiaPoint( self_min ); // 计算截球会发生的位置
     Vector2D heard_pos = wm.audioMemory().pass().front().receive_pos_; // 收到的传球预定落点
 
+    // 绑定链令牌：接收方根据 receiver+receive_pos+cycle 生成同一 token，
+    // 让 pass/receive 在逻辑上归属同一条动作链。
+    ActionChainHolder::instance().bindReceivedPassChainToken( wm,
+                                                              wm.self().unum(),
+                                                              heard_pos );
+    this->debugClient().addMessage( "ChainTokR:%lu",
+                                    ActionChainHolder::instance().passChainToken() % 10000UL );
+
     dlog.addText( Logger::TEAM,
                   __FILE__":  (doHeardPassReceive) heard_pos(%.2f %.2f) intercept_pos(%.2f %.2f)",
                   heard_pos.x, heard_pos.y,
@@ -836,12 +844,13 @@ SamplePlayer::createActionGenerator() const
     g->addGenerator( new ActGen_MaxActionChainLengthFilter
                      ( new ActGen_Cross(), 1 ) );
 
-    //
-    // 合成动作：直接传球 (Direct Pass) （被注释/目前停用）
-    //
-    // g->addGenerator( new ActGen_RangeActionChainLengthFilter
-    //                  ( new ActGen_DirectPass(),
-    //                    2, ActGen_RangeActionChainLengthFilter::MAX ) );
+        //
+        // 合成动作：直接传球 (Direct Pass)
+        // 重新启用该动作，给动作链更多“直塞向前”的候选，减少后场无效倒脚
+        //
+        g->addGenerator( new ActGen_RangeActionChainLengthFilter
+                                         ( new ActGen_DirectPass(),
+                                             2, ActGen_RangeActionChainLengthFilter::MAX ) );
 
     //
     // 合成动作：短距离带球突破 (Short Dribble) - 预测仅一帧内完成的带球

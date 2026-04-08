@@ -51,10 +51,13 @@ class Bhv_PassKickFindReceiver
 
 private:
     const ActionChainGraph & M_chain_graph;
+  const CooperativeAction * M_pass_override;
 
 public:
 
     Bhv_PassKickFindReceiver( const ActionChainGraph & chain_graph );
+  Bhv_PassKickFindReceiver( const ActionChainGraph & chain_graph,
+                const CooperativeAction & pass_action );
 
     bool execute( rcsc::PlayerAgent * agent );
 
@@ -68,6 +71,9 @@ private:
 
     bool doCheckReceiver( rcsc::PlayerAgent * agent,
                           const CooperativeAction & pass );
+
+  bool isPassLaneBlocked( const rcsc::WorldModel & wm,
+              const CooperativeAction & pass ) const;
 
     bool doKeepBall( rcsc::PlayerAgent * agent,
                      const CooperativeAction & pass );

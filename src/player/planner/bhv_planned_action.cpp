@@ -57,9 +57,12 @@
 #include <rcsc/common/server_param.h>
 #include <rcsc/common/logger.h>
 
+#include <cmath>
+
 using namespace rcsc;
 
 namespace {
+
 
 class IntentionTurnTo
     : public SoccerIntention {
@@ -214,20 +217,26 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
     const ServerParam & SP = ServerParam::i();
     const WorldModel & wm = agent->world();
 
-    // ==========================================
-    // 动作链缓存与连贯执行：
-    // 在执行前获取整条链：如果该链是一个长链，且第一层动作不是在传球/射门，
-    // 我们在此锁定意图，将其余动作存储为序列意图，甚至直接执行。
-    // 为了防止中断，如果是带球（Dribble），不再反复规划，而是坚决执行带球策略！
-    // ==========================================
     const std::vector< ActionStatePair > & chain = M_chain_graph.getAllChain();
-    const CooperativeAction & first_action = M_chain_graph.getFirstAction();
+    if ( chain.empty() )
+    {
+        ActionChainHolder::instance().resetChainExecutionState();
+        return false;
+    }
+
+    const std::size_t action_index = ActionChainHolder::instance().selectActionIndex( wm, chain );
+    const CooperativeAction & first_action = chain[action_index].action();
 
     ActionChainGraph::debug_send_chain( agent, chain );
 
-    if ( first_action.category() == CooperativeAction::Dribble && chain.size() >= 2 )
+    if ( action_index > 0 )
     {
-        agent->debugClient().addMessage( "ChainLocked!" );
+        dlog.addText( Logger::TEAM,
+                      __FILE__" (Bhv_PlannedAction) continue chain index=%lu/%lu cat=%d",
+                      static_cast< unsigned long >( action_index ),
+                      static_cast< unsigned long >( chain.size() ),
+                      static_cast< int >( first_action.category() ) );
+        agent->debugClient().addMessage( "ChainCont:%lu", static_cast< unsigned long >( action_index ) );
     }
 
     const Vector2D goal_pos = SP.theirTeamGoalPos();
@@ -240,6 +249,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
                           __FILE__" (Bhv_PlannedAction) shoot" );
             if ( Body_ForceShoot().execute( agent ) )
             {
+                ActionChainHolder::instance().recordExecutedAction( wm, first_action, action_index, chain.size() );
                 agent->setNeckAction( new Neck_TurnToGoalieOrScan( 2 ) );
                 return true;
             }
@@ -255,6 +265,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
                 agent->debugClient().addMessage( "CancelChainDribble" );
                 dlog.addText( Logger::TEAM,
                               __FILE__" (Bhv_PlannedAction) cancel dribble" );
+                ActionChainHolder::instance().resetChainExecutionState();
                 return false;
             }
 
@@ -279,6 +290,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
 
             if ( Bhv_NormalDribble( first_action, neck ).execute( agent ) )
             {
+                ActionChainHolder::instance().recordExecutedAction( wm, first_action, action_index, chain.size() );
                 return true;
             }
             break;
@@ -291,6 +303,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
                 agent->debugClient().addMessage( "CancelChainHold" );
                 dlog.addText( Logger::TEAM,
                               __FILE__" (Bhv_PlannedAction) cancel hold" );
+                ActionChainHolder::instance().resetChainExecutionState();
                 return false;
             }
 
@@ -302,6 +315,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
                               __FILE__" (Bhv_PlannedAction) cancel hold. clear ball" );
                 Body_ClearBall().execute( agent );
                 agent->setNeckAction( new Neck_ScanField() );
+                ActionChainHolder::instance().recordExecutedAction( wm, first_action, action_index, chain.size() );
                 return true;
             }
 
@@ -311,6 +325,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
 
             Body_HoldBall().execute( agent );
             agent->setNeckAction( new Neck_ScanField() );
+            ActionChainHolder::instance().recordExecutedAction( wm, first_action, action_index, chain.size() );
             return true;
             break;
         }
@@ -319,7 +334,8 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
         {
             dlog.addText( Logger::TEAM,
                           __FILE__" (Bhv_PlannedAction) pass" );
-            Bhv_PassKickFindReceiver( M_chain_graph ).execute( agent );
+            Bhv_PassKickFindReceiver( M_chain_graph, first_action ).execute( agent );
+            ActionChainHolder::instance().recordExecutedAction( wm, first_action, action_index, chain.size() );
             return true;
             break;
         }
@@ -334,6 +350,7 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
                                  SP.maxDashPower() ).execute( agent ) )
             {
                 agent->setNeckAction( new Neck_ScanField() );
+                ActionChainHolder::instance().recordExecutedAction( wm, first_action, action_index, chain.size() );
                 return true;
             }
 
@@ -345,6 +362,8 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
             dlog.addText( Logger::TEAM,
                           __FILE__" (Bhv_PlannedAction) no action" );
 
+            ActionChainHolder::instance().resetChainExecutionState();
+
             return true;
             break;
         }
@@ -354,6 +373,8 @@ Bhv_PlannedAction::execute( PlayerAgent * agent )
                       __FILE__" (Bhv_PlannedAction) invalid category" );
         break;
     }
+
+    ActionChainHolder::instance().resetChainExecutionState();
 
     return false;
 }

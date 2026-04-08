@@ -61,6 +61,7 @@
 #include <rcsc/common/server_param.h>
 #include <rcsc/common/logger.h>
 #include <rcsc/math_util.h>
+#include <rcsc/geom/segment_2d.h>
 
 #include <vector>
 #include <algorithm>
@@ -203,6 +204,18 @@ IntentionPassKickFindReceiver::finished( const PlayerAgent * agent )
  */
 Bhv_PassKickFindReceiver::Bhv_PassKickFindReceiver( const ActionChainGraph & chain_graph )
     : M_chain_graph( chain_graph )
+    , M_pass_override( nullptr )
+{
+}
+
+/*-------------------------------------------------------------------*/
+/*!
+
+ */
+Bhv_PassKickFindReceiver::Bhv_PassKickFindReceiver( const ActionChainGraph & chain_graph,
+                                                    const CooperativeAction & pass_action )
+    : M_chain_graph( chain_graph )
+    , M_pass_override( &pass_action )
 {
 }
 
@@ -287,7 +300,9 @@ Bhv_PassKickFindReceiver::execute( PlayerAgent * agent )
     //
     // validate the pass
     //
-    const CooperativeAction & pass = M_chain_graph.getFirstAction();
+    const CooperativeAction & pass = ( M_pass_override
+                                       ? *M_pass_override
+                                       : M_chain_graph.getFirstAction() );
 
     if ( pass.category() != CooperativeAction::Pass )
     {
@@ -317,6 +332,21 @@ Bhv_PassKickFindReceiver::execute( PlayerAgent * agent )
         dlog.addText( Logger::TEAM,
                       __FILE__": receiver is my self." );
         return false;
+    }
+
+    // 传球线路上有明显拦截者时，禁止直接传球
+    if ( wm.gameMode().type() == GameMode::PlayOn
+         && isPassLaneBlocked( wm, pass ) )
+    {
+        agent->debugClient().addMessage( "PassBlocked:Hold" );
+        dlog.addText( Logger::TEAM,
+                      __FILE__": pass lane is blocked. hold ball." );
+
+        Body_HoldBall( true,
+                       pass.targetPoint(),
+                       pass.targetPoint() ).execute( agent );
+        agent->setNeckAction( new Neck_TurnToReceiver( M_chain_graph ) );
+        return true;
     }
 
     // if ( receiver->isGhost() )
@@ -383,6 +413,69 @@ Bhv_PassKickFindReceiver::execute( PlayerAgent * agent )
     doPassKick( agent, pass );
 
     return true;
+}
+
+/*-------------------------------------------------------------------*/
+/*!
+
+ */
+bool
+Bhv_PassKickFindReceiver::isPassLaneBlocked( const WorldModel & wm,
+                                             const CooperativeAction & pass ) const
+{
+    const Vector2D ball_pos = wm.ball().pos();
+    const Vector2D target_pos = pass.targetPoint();
+    const Vector2D pass_vec = target_pos - ball_pos;
+    const double pass_dist = pass_vec.r();
+
+    if ( pass_dist < 3.0 )
+    {
+        return false;
+    }
+
+    const Vector2D pass_dir = pass_vec / pass_dist;
+    const double lane_half_width = std::min( 2.2, 0.9 + pass_dist * 0.05 );
+
+    for ( PlayerObject::Cont::const_iterator o = wm.opponentsFromBall().begin();
+          o != wm.opponentsFromBall().end();
+          ++o )
+    {
+        if ( ! (*o) )
+        {
+            continue;
+        }
+
+        if ( (*o)->isGhost() || (*o)->posCount() > 8 )
+        {
+            continue;
+        }
+
+        const Vector2D rel = (*o)->pos() - ball_pos;
+        const double proj = rel.innerProduct( pass_dir );
+
+        // 只检查传球路径中段，忽略传球脚下和落点后方干扰
+        if ( proj < 1.2 || proj > pass_dist - 0.8 )
+        {
+            continue;
+        }
+
+        const double lateral = std::fabs( rel.outerProduct( pass_dir ) );
+        if ( lateral > lane_half_width )
+        {
+            continue;
+        }
+
+        // 前方拦截者：判定为阻挡线路
+        dlog.addText( Logger::TEAM,
+                      __FILE__": pass lane blocked by opp[%d] proj=%.2f lat=%.2f dist=%.2f",
+                      (*o)->unum(),
+                      proj,
+                      lateral,
+                      pass_dist );
+        return true;
+    }
+
+    return false;
 }
 
 /*-------------------------------------------------------------------*/
@@ -990,6 +1083,13 @@ Bhv_PassKickFindReceiver::doSayPass( PlayerAgent * agent,
         {
             ball_vel = agent->effector().queuedNextBallVel();
         }
+
+        // 发布链令牌：发送方将本次 pass 与 receive 点绑定，供本机后续链路一致性校验与调试
+        ActionChainHolder::instance().publishPassChainToken( agent->world(),
+                                                             receiver_unum,
+                                                             receive_pos );
+        agent->debugClient().addMessage( "ChainTok:%lu",
+                                         ActionChainHolder::instance().passChainToken() % 10000UL );
 
         agent->addSayMessage( new PassMessage( receiver_unum,
                                                receive_pos + target_buf,
